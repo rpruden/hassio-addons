@@ -1,0 +1,17 @@
+name: Open Terminal
+version: "0.19.4"
+slug: open_terminal
+description: Sandboxed terminal API for AI agents — the Open Terminal server Open WebUI connects to
+url: https://github.com/rpruden/hassio-addons/tree/main/open_terminal
+arch:
+  - aarch64
+  - amd64
+init: false
+ports:
+  8000/tcp: 8000
+ports_description:
+  8000/tcp: Open Terminal API (optional — Open WebUI reaches it on the internal app network)
+options:
+  api_key: ""
+schema:
+  api_key: password?
