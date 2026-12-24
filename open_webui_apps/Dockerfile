@@ -1,6 +1,7 @@
 # Runtime image for the Open WebUI Apps server (OA).
-# Python 3.12 + OpenSSH server + git/curl/jq. The app code itself lives in the
-# mapped /app folder (app config), not in this image.
+# Python 3.12 + OpenSSH server + git/curl/jq (+ nginx for the optional HTTPS
+# listener on 8443). The app code itself lives in the mapped /app folder
+# (app config), not in this image.
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
@@ -12,6 +13,7 @@ RUN apt-get update \
         curl \
         git \
         jq \
+        nginx \
         openssh-server \
         procps \
     && rm -rf /var/lib/apt/lists/* \
@@ -20,5 +22,5 @@ RUN apt-get update \
 COPY run.sh /run.sh
 RUN chmod 0755 /run.sh
 
-EXPOSE 22 80 8000
+EXPOSE 22 80 8000 8443
 CMD ["/run.sh"]

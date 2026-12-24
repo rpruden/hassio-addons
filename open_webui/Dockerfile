@@ -2,9 +2,14 @@
 # equal to `version` in config.yaml and to the upstream release tag (CI bumps
 # both). The image is stock Open WebUI; the opt-in Open WebUI Extras patches
 # are applied by run.sh at app start for the patches selected in the
-# `extras_patches` option (see DOCS.md).
+# `extras_patches` option (see DOCS.md). nginx is only used for the optional
+# HTTPS listener (port 8443, certificates from /ssl).
 ARG UPSTREAM_VERSION=0.14.3
 FROM ghcr.io/open-webui/open-webui:v${UPSTREAM_VERSION}
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nginx \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY patches/ /usr/local/share/owui-extras/patches/
 RUN chmod 0755 /usr/local/share/owui-extras/patches/apply_patches.py

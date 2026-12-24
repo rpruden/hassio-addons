@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2 (2026-12-24)
+
+- Fix: `proxy_pass_real_ip` is now passed to the nginx template, so
+  `X-Forwarded-For` / `X-Real-IP` are actually sent when the option is on.
+
 ## 1.3.1 (2026-12-24)
 
 - `multi_instance: true`: the app can be added several times (one instance

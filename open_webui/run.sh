@@ -2,13 +2,16 @@
 # Entry point for the Open WebUI Home Assistant app.
 #
 # Turns the app options in /data/options.json into environment variables for
-# Open WebUI, keeps the secret key inside the mapped data folder, then hands
-# over to the upstream start script.
+# Open WebUI, keeps the secret key inside the mapped data folder, applies the
+# opt-in Extras patches, optionally starts an HTTPS listener (nginx on 8443
+# using Home Assistant's /ssl certificates), then hands over to the upstream
+# start script.
 set -euo pipefail
 
 OPTIONS_FILE="${OPTIONS_FILE:-/data/options.json}"
 DATA_DIR="${DATA_DIR:-/app/backend/data}"
 BACKEND_DIR="${BACKEND_DIR:-/app/backend}"
+HTTPS_CONF=/etc/nginx/ha-https.conf
 
 log() { printf '[ha-open-webui] %s\n' "$*"; }
 
@@ -65,6 +68,70 @@ if [ -x "$PATCH_TOOL" ] && [ -f "$OPTIONS_FILE" ]; then
         log "No extras patches selected (vanilla Open WebUI)."
     fi
 fi
+
+# Optional HTTPS listener on 8443 using the Home Assistant certificates in
+# /ssl (read-only, mounted because the app declares `ssl: true`). nginx
+# terminates TLS and proxies to Open WebUI on 127.0.0.1:8080.
+start_https_proxy() {
+    [ -f "$OPTIONS_FILE" ] || return 0
+    [ "$(opt ssl)" = "true" ] || return 0
+    local certfile keyfile
+    certfile="$(opt certfile)"; certfile="${certfile:-fullchain.pem}"
+    keyfile="$(opt keyfile)"; keyfile="${keyfile:-privkey.pem}"
+    case "$certfile" in *[!A-Za-z0-9._-]*) log "WARNING: invalid certfile name; HTTPS disabled"; return 0 ;; esac
+    case "$keyfile" in *[!A-Za-z0-9._-]*) log "WARNING: invalid keyfile name; HTTPS disabled"; return 0 ;; esac
+    if [ ! -s "/ssl/${certfile}" ] || [ ! -s "/ssl/${keyfile}" ]; then
+        log "WARNING: ssl is enabled but /ssl/${certfile} or /ssl/${keyfile} not found; HTTPS disabled"
+        return 0
+    fi
+    cat > "$HTTPS_CONF" <<'EOF'
+worker_processes auto;
+pid /run/nginx-ha.pid;
+error_log /dev/stderr warn;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    client_max_body_size 0;
+    proxy_buffering off;
+
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
+    server {
+        listen 8443 ssl;
+        server_name _;
+
+        ssl_certificate     /ssl/__CERTFILE__;
+        ssl_certificate_key /ssl/__KEYFILE__;
+
+        location / {
+            proxy_pass http://127.0.0.1:8080;
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+    }
+}
+EOF
+    sed -i -e "s#__CERTFILE__#${certfile}#g" -e "s#__KEYFILE__#${keyfile}#g" "$HTTPS_CONF"
+    if nginx -c "$HTTPS_CONF" -t >/dev/null 2>&1 && nginx -c "$HTTPS_CONF"; then
+        log "HTTPS listener on 8443 (certificate /ssl/${certfile})"
+    else
+        log "WARNING: nginx failed to start; HTTPS disabled"
+    fi
+}
+start_https_proxy
 
 cd "$BACKEND_DIR"
 exec bash start.sh

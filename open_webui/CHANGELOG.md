@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.3-2 (2026-12-24)
+
+- Optional HTTPS listener: `ssl`, `certfile`, `keyfile` options, port 8443,
+  certificates read from Home Assistant's `/ssl` folder (nginx in front of
+  Open WebUI). HTTP stays on 8080.
+- `same-origin-sessions` and `same-origin-mfa` merged into one `same-origin`
+  patch (applied together or not at all); DOCS.md updated, better description.
+
 ## 0.14.3-1 (2026-12-24)
 
 - The image is now stock Open WebUI. The six Open WebUI Extras patches are

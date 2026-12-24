@@ -41,6 +41,70 @@ if [ -s "$SECRETS_DIR/channel-assistant-api-key" ]; then
 fi
 export CHANNEL_ASSISTANT_PRIVATE_KEY_FILE="$SECRETS_DIR/channel-assistant-private.pem"
 
+# Optional HTTPS listener on 8443 using Home Assistant's /ssl certificates
+# (mounted because the app declares `ssl: true`). nginx proxies to app_runner
+# on 127.0.0.1:80.
+start_https_proxy() {
+    [ -f "$OPTIONS_FILE" ] || return 0
+    [ "$(opt '.ssl')" = "true" ] || return 0
+    local certfile keyfile
+    certfile="$(opt '.certfile')"; certfile="${certfile:-fullchain.pem}"
+    keyfile="$(opt '.keyfile')"; keyfile="${keyfile:-privkey.pem}"
+    case "$certfile" in *[!A-Za-z0-9._-]*) log "WARNING: invalid certfile name; HTTPS disabled"; return 0 ;; esac
+    case "$keyfile" in *[!A-Za-z0-9._-]*) log "WARNING: invalid keyfile name; HTTPS disabled"; return 0 ;; esac
+    if [ ! -s "/ssl/${certfile}" ] || [ ! -s "/ssl/${keyfile}" ]; then
+        log "WARNING: ssl is enabled but /ssl/${certfile} or /ssl/${keyfile} not found; HTTPS disabled"
+        return 0
+    fi
+    cat > /etc/nginx/ha-https.conf <<'EOF'
+worker_processes auto;
+pid /run/nginx-ha.pid;
+error_log /dev/stderr warn;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    client_max_body_size 0;
+    proxy_buffering off;
+
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
+    server {
+        listen 8443 ssl;
+        server_name _;
+
+        ssl_certificate     /ssl/__CERTFILE__;
+        ssl_certificate_key /ssl/__KEYFILE__;
+
+        location / {
+            proxy_pass http://127.0.0.1:80;
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+    }
+}
+EOF
+    sed -i -e "s#__CERTFILE__#${certfile}#g" -e "s#__KEYFILE__#${keyfile}#g" /etc/nginx/ha-https.conf
+    if nginx -c /etc/nginx/ha-https.conf -t >/dev/null 2>&1 && nginx -c /etc/nginx/ha-https.conf; then
+        log "HTTPS listener on 8443 (certificate /ssl/${certfile})"
+    else
+        log "WARNING: nginx failed to start; HTTPS disabled"
+    fi
+}
+start_https_proxy
+
 # --- sshd -------------------------------------------------------------------
 write_sshd_config() {
     cat > "$SSHD_CONFIG" <<-EOF

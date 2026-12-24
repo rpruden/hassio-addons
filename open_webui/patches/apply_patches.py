@@ -269,22 +269,43 @@ def patch_thread_guard():
     return "applied" if "applied" in statuses else "already"
 
 
+def patch_same_origin():
+    # Session origin check + MFA challenge origin check: accept the Host the
+    # request was addressed to, not only webui.url. Applied together or not at all.
+    edits = [
+        ("utils/sessions.py", SESS_OLD, SESS_NEW, "Local patch (2026-12-22)"),
+        ("routers/mfa.py", MFA_OLD, MFA_NEW, "Local patch (2026-12-22)"),
+    ]
+    pending = []
+    for rel, old, new, marker in edits:
+        path = ROOT / rel
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            return "missing-file: %s" % rel
+        if marker in text:
+            continue
+        if text.count(old) != 1:
+            return "anchor-missing: %s" % rel
+        updated = text.replace(old, new)
+        try:
+            compile(updated, rel, "exec")
+        except SyntaxError as exc:
+            return "compile-failed: %s" % exc
+        pending.append((path, updated))
+    for path, updated in pending:
+        path.write_text(updated, encoding="utf-8")
+    return "applied" if pending else "already"
+
+
 PATCHES = {
     "webui-name": (
         "Keep WEBUI_NAME as configured (no ' (Open WebUI)' suffix)",
         lambda: _patch_text("env.py", ENV_OLD, ENV_NEW, ENV_MARK),
     ),
-    "same-origin-sessions": (
-        "Accept the request's own Host as same-origin for session origin checks (LAN IP logins)",
-        lambda: _patch_text(
-            "utils/sessions.py", SESS_OLD, SESS_NEW, "Local patch (2026-12-22)"
-        ),
-    ),
-    "same-origin-mfa": (
-        "Accept the request's own Host as same-origin for the MFA challenge",
-        lambda: _patch_text(
-            "routers/mfa.py", MFA_OLD, MFA_NEW, "Local patch (2026-12-22)"
-        ),
+    "same-origin": (
+        "Accept any host the browser used (LAN IP:port, alternate hostname) as same-origin for login and session checks",
+        patch_same_origin,
     ),
     "threads-disabled": (
         "Force new messages top-level in channels whose meta has threads_disabled",

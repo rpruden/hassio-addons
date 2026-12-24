@@ -26,6 +26,18 @@ supervisor then starts:
   on port 22. Leave empty to disable sshd.
 - **enable_open_terminal** — start the bundled Open Terminal child process
   (default true). Set false if you use the separate Open Terminal app.
+- **ssl** — also serve HTTPS on port 8443 from the certificates in `/ssl`
+  (default off).
+- **certfile** — certificate file name in `/ssl` (default `fullchain.pem`).
+- **keyfile** — private key file name in `/ssl` (default `privkey.pem`).
+
+## HTTPS (optional)
+
+With `ssl: true` the app runs nginx in front of app_runner, listening on port
+8443 (HTTPS) and proxying to app_runner on 80. The certificate and key are
+read from Home Assistant's `/ssl` folder (mounted read-only). The HTTP port
+keeps working as before. If the files are missing or nginx fails to start, the
+app logs a warning and continues without HTTPS.
 
 ## Secrets
 
@@ -39,8 +51,10 @@ Place these files under `/app/secrets` (mode 600):
 
 ## Ports
 
-- `80/tcp` (host 8081) — apps web interface. Optional: Open WebUI reaches OA
-  on the internal app network as `http://1e69861d-open-webui-apps`.
+- `80/tcp` (host 8081) — apps web interface (HTTP). Optional: Open WebUI
+  reaches OA on the internal app network as `http://1e69861d-open-webui-apps`.
+- `8443/tcp` (host 8445) — HTTPS listener, active only with `ssl: true`.
+- Host ports can be changed in the app's Network settings.
 - 22 and 8000 are not published on the host.
 
 ## Backups

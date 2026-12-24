@@ -1,10 +1,31 @@
 #!/bin/sh
 # Entry point for the Open Terminal Home Assistant app.
 #
-# Prepares persistent storage and the API key, then hands over to the upstream
-# entrypoint (which fixes the home directory, optionally applies the egress
-# firewall, drops privileges and runs `open-terminal run`).
+# Prepares persistent storage and the API key, optionally starts an HTTPS
+# listener (nginx on 8443 using Home Assistant's /ssl certificates), then
+# hands over to the upstream entrypoint (which fixes the home directory,
+# optionally applies the egress firewall, drops privileges and runs
+# `open-terminal run`).
 set -eu
+
+OPTIONS_FILE="${OPTIONS_FILE:-/data/options.json}"
+HTTPS_CONF=/etc/nginx/ha-https.conf
+export OPTIONS_FILE
+
+log() { printf '[ha-open-terminal] %s\n' "$*"; }
+
+opt() {
+    python3 -c 'import json, os, sys
+try:
+    with open(os.environ.get("OPTIONS_FILE", "/data/options.json")) as fh:
+        data = json.load(fh)
+except Exception:
+    sys.exit(0)
+value = data.get(sys.argv[1])
+if value is None:
+    sys.exit(0)
+print(str(value).lower() if isinstance(value, bool) else value)' "$1" 2>/dev/null || true
+}
 
 # /home/user is rebuilt on every update; keep it on the persistent /data volume.
 mkdir -p /data/home
@@ -15,14 +36,74 @@ if [ ! -L /home/user ]; then
 fi
 
 # API key: keep it in a file under /data so it never shows in ps or the env.
-if [ -f /data/options.json ]; then
-    key="$(jq -r '.api_key // empty' /data/options.json)"
-    if [ -n "$key" ]; then
-        umask 077
-        printf '%s' "$key" > /data/api_key
-        export OPEN_TERMINAL_API_KEY_FILE=/data/api_key
-        unset key
-    fi
+key="$(opt api_key)"
+if [ -n "$key" ]; then
+    umask 077
+    printf '%s' "$key" > /data/api_key
+    export OPEN_TERMINAL_API_KEY_FILE=/data/api_key
+    unset key
 fi
+
+# Optional HTTPS listener on 8443 (certificates in /ssl, mounted because the
+# app declares `ssl: true`). nginx proxies to Open Terminal on 127.0.0.1:8000.
+start_https_proxy() {
+    [ -f "$OPTIONS_FILE" ] || return 0
+    [ "$(opt ssl)" = "true" ] || return 0
+    certfile="$(opt certfile)"; [ -n "$certfile" ] || certfile=fullchain.pem
+    keyfile="$(opt keyfile)"; [ -n "$keyfile" ] || keyfile=privkey.pem
+    case "$certfile" in *[!A-Za-z0-9._-]*) log "WARNING: invalid certfile name; HTTPS disabled"; return 0 ;; esac
+    case "$keyfile" in *[!A-Za-z0-9._-]*) log "WARNING: invalid keyfile name; HTTPS disabled"; return 0 ;; esac
+    if [ ! -s "/ssl/$certfile" ] || [ ! -s "/ssl/$keyfile" ]; then
+        log "WARNING: ssl is enabled but /ssl/$certfile or /ssl/$keyfile not found; HTTPS disabled"
+        return 0
+    fi
+    cat > "$HTTPS_CONF" <<'EOF'
+worker_processes auto;
+pid /run/nginx-ha.pid;
+error_log /dev/stderr warn;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    client_max_body_size 0;
+    proxy_buffering off;
+
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
+    server {
+        listen 8443 ssl;
+        server_name _;
+
+        ssl_certificate     /ssl/__CERTFILE__;
+        ssl_certificate_key /ssl/__KEYFILE__;
+
+        location / {
+            proxy_pass http://127.0.0.1:8000;
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+    }
+}
+EOF
+    sed -i -e "s#__CERTFILE__#$certfile#g" -e "s#__KEYFILE__#$keyfile#g" "$HTTPS_CONF"
+    if nginx -c "$HTTPS_CONF" -t >/dev/null 2>&1 && nginx -c "$HTTPS_CONF"; then
+        log "HTTPS listener on 8443 (certificate /ssl/$certfile)"
+    else
+        log "WARNING: nginx failed to start; HTTPS disabled"
+    fi
+}
+start_https_proxy
 
 exec /app/entrypoint-slim.sh run

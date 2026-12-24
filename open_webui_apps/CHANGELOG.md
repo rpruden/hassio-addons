@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (2026-12-24)
+
+- Optional HTTPS listener: `ssl`, `certfile`, `keyfile` options, port 8443,
+  certificates read from Home Assistant's `/ssl` folder (nginx in front of
+  app_runner). HTTP stays on 80.
+
 ## 0.1.0 (2026-12-24)
 
 - First release: runtime container for the Open WebUI Extras apps server
