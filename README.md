@@ -9,8 +9,8 @@ This repository contains the following add-ons:
 ### [Open WebUI](./open_webui)
 
 Self-hosted AI chat interface for Ollama and OpenAI-compatible APIs. Extends the
-official Open WebUI image (tracks its latest release) with the Open WebUI
-Extras patches baked in.
+official Open WebUI image (tracks its latest release); stock Open WebUI, with
+optional opt-in Open WebUI Extras patches (see its DOCS.md).
 
 ### [Open Terminal](./open_terminal)
 

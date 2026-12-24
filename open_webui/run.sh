@@ -47,5 +47,24 @@ if [ -f "$OPTIONS_FILE" ]; then
     rm -f "$env_file"
 fi
 
+# Opt-in Open WebUI Extras patches (see DOCS.md). Applied on every start;
+# idempotent — a patch already present is reported as "already".
+PATCH_TOOL="/usr/local/share/owui-extras/patches/apply_patches.py"
+if [ -x "$PATCH_TOOL" ] && [ -f "$OPTIONS_FILE" ]; then
+    if jq -e '(.extras_patches // []) | length > 0' "$OPTIONS_FILE" >/dev/null 2>&1; then
+        jq -r '.extras_patches[]' "$OPTIONS_FILE" | while IFS= read -r patch; do
+            [ -z "$patch" ] && continue
+            log "Applying Open WebUI Extras patch: ${patch}"
+            if out="$(python3 "$PATCH_TOOL" "$patch" 2>&1)"; then
+                log "  ${out}"
+            else
+                log "  WARNING: patch ${patch} did not apply cleanly: ${out}"
+            fi
+        done
+    else
+        log "No extras patches selected (vanilla Open WebUI)."
+    fi
+fi
+
 cd "$BACKEND_DIR"
 exec bash start.sh

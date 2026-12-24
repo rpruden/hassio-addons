@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (2026-12-24)
+
+- `multi_instance: true`: the app can be added several times (one instance
+  per upstream URL / panel).
+
 ## 1.3.0 (2026-12-24)
 
 - Ingress only: removed the published port 5500, `webui` and `watchdog` (the

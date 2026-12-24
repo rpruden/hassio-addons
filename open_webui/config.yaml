@@ -1,5 +1,5 @@
 name: Open WebUI
-version: "0.14.3"
+version: "0.14.3-1"
 slug: open_webui
 description: Self-hosted AI chat interface for Ollama and OpenAI-compatible APIs
 url: https://github.com/rpruden/hassio-addons/tree/main/open_webui
@@ -25,9 +25,12 @@ timeout: 30
 options:
   webui_name: ""
   env_vars: []
+  extras_patches: []
 schema:
   webui_name: str?
   ollama_base_url: url?
   env_vars:
     - name: match(^[A-Za-z_][A-Za-z0-9_]*$)
       value: str
+  extras_patches:
+    - list(webui-name|same-origin-sessions|same-origin-mfa|threads-disabled|tool-gate|thread-guard)

@@ -4,22 +4,68 @@ Runs [Open WebUI](https://github.com/open-webui/open-webui) as a Home Assistant
 app. The image extends the official Open WebUI image and tracks its latest
 release (a workflow bumps the version when upstream publishes a release).
 
-This app also bakes in the local patches used by Open WebUI Extras (the name
-suffix off, LAN same-origin logins, per-channel `threads_disabled`, the
-tool-call gate and the thread guard), so nothing needs to be re-applied after
-updates.
+Out of the box this is **stock Open WebUI**. Optionally, the Open WebUI Extras
+patches (the modifications used on this family's Open WebUI setup) can be
+switched on per app instance with the `extras_patches` option — see
+*Custom patches (opt-in)* below.
 
 ## Configuration
 
 - **webui_name**: name shown in the interface (optional). Leave empty for the
   upstream default.
 - **ollama_base_url**: URL of an Ollama server reachable from this app, e.g.
-  `http://a0d7b954-ollama:11434` if you use the Ollama app from the community add-ons repository.
+  `http://a0d7b954-ollama:11434` if you use the Ollama app from the community
+  add-ons repository.
 - **env_vars**: extra environment variables, e.g.
   `APP_ALLOWED_PRIVATE_ORIGINS = http://1e69861d-open-webui-apps` so the
   Open WebUI Apps app can be embedded.
+- **extras_patches**: list of the Open WebUI Extras patches to apply (empty =
+  stock Open WebUI). See below.
 
 The first account you create becomes the administrator.
+
+## Custom patches (opt-in)
+
+There are six optional patches, each independent. Pick the ones you want by
+adding their IDs to the `extras_patches` option, save, and restart the app.
+The patches are applied to the app's own container on every start
+(idempotent — already-applied patches are skipped). They are never applied at
+image build time, so users who don't opt in get a vanilla Open WebUI.
+
+| ID | What it changes |
+| --- | --- |
+| `webui-name` | Keeps `WEBUI_NAME` exactly as configured — stops Open WebUI appending " (Open WebUI)" to the name. |
+| `same-origin-sessions` | Session origin check also accepts the host the browser used (LAN IP / port forward), not only the configured `webui.url`. |
+| `same-origin-mfa` | Same host-based allowance for the MFA challenge endpoint (otherwise 403 "Invalid request origin"). |
+| `threads-disabled` | Channels whose metadata has `threads_disabled: true` force new messages to the top level — no thread replies or quote-replies, also for model replies. |
+| `tool-gate` | After 32 tool-call rounds in one reply, tool use pauses and the model summarises progress and asks whether to continue (state in `/app/backend/data/tool_gate.json`, once per chat). |
+| `thread-guard` | Browser-side guard for the `threads-disabled` channels: hides Reply in Thread / Reply / "N Replies" buttons, blocks swipe-to-reply and strips `?thread=` from the URL. |
+
+Example configuration with all six switched on:
+
+```yaml
+extras_patches:
+  - webui-name
+  - same-origin-sessions
+  - same-origin-mfa
+  - threads-disabled
+  - tool-gate
+  - thread-guard
+```
+
+Notes:
+
+- `thread-guard` is the UI half of `threads-disabled`; enable `thread-guard`
+  alone only if you want the buttons hidden without enforcing it in the
+  backend.
+- The patches are written against the pinned Open WebUI version. After an
+  upstream update a patch whose anchor no longer matches logs
+  `WARNING: patch <id> did not apply cleanly` and is skipped — the app still
+  starts (vanilla behaviour for that patch).
+- A patch already applied stays until the app image is recreated (reinstall
+  or the next app update). Removing an ID from the option and restarting does
+  not undo it by itself.
+- The patch sources are in this repository under `open_webui/patches/`.
 
 ## Ports
 
@@ -34,6 +80,6 @@ Model caches are excluded.
 
 ## Notes
 
-- The add-on runs on Home Assistant's internal app network. Other apps in this
+- The app runs on Home Assistant's internal app network. Other apps in this
   repository reach it as `http://1e69861d-open-webui:8080`.
 - Ingress is not supported by Open WebUI; use the published port.
