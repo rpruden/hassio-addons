@@ -48,12 +48,18 @@ start_https_proxy() {
     [ -f "$OPTIONS_FILE" ] || return 0
     [ "$(opt '.ssl')" = "true" ] || return 0
     local certfile keyfile
-    certfile="$(opt '.certfile')"; certfile="${certfile:-fullchain.pem}"
-    keyfile="$(opt '.keyfile')"; keyfile="${keyfile:-privkey.pem}"
-    case "$certfile" in *[!A-Za-z0-9._-]*) log "WARNING: invalid certfile name; HTTPS disabled"; return 0 ;; esac
-    case "$keyfile" in *[!A-Za-z0-9._-]*) log "WARNING: invalid keyfile name; HTTPS disabled"; return 0 ;; esac
-    if [ ! -s "/ssl/${certfile}" ] || [ ! -s "/ssl/${keyfile}" ]; then
-        log "WARNING: ssl is enabled but /ssl/${certfile} or /ssl/${keyfile} not found; HTTPS disabled"
+    certfile="$(opt '.certfile')"; certfile="${certfile:-/ssl/fullchain.pem}"
+    keyfile="$(opt '.keyfile')"; keyfile="${keyfile:-/ssl/privkey.pem}"
+    # Accept a full path (/ssl/fullchain.pem, like the Omada app) or a bare
+    # file name inside /ssl.
+    case "$certfile" in /*) ;; *) certfile="/ssl/${certfile}" ;; esac
+    case "$keyfile" in /*) ;; *) keyfile="/ssl/${keyfile}" ;; esac
+    case "$certfile" in /ssl/*) ;; *) log "WARNING: certfile must be under /ssl; HTTPS disabled"; return 0 ;; esac
+    case "$keyfile" in /ssl/*) ;; *) log "WARNING: keyfile must be under /ssl; HTTPS disabled"; return 0 ;; esac
+    case "$certfile" in *[!A-Za-z0-9._/-]*|*..*) log "WARNING: invalid certfile name; HTTPS disabled"; return 0 ;; esac
+    case "$keyfile" in *[!A-Za-z0-9._/-]*|*..*) log "WARNING: invalid keyfile name; HTTPS disabled"; return 0 ;; esac
+    if [ ! -s "$certfile" ] || [ ! -s "$keyfile" ]; then
+        log "WARNING: ssl is enabled but ${certfile} or ${keyfile} not found; HTTPS disabled"
         return 0
     fi
     cat > /etc/nginx/ha-https.conf <<'EOF'
@@ -78,8 +84,8 @@ http {
         listen 8443 ssl;
         server_name _;
 
-        ssl_certificate     /ssl/__CERTFILE__;
-        ssl_certificate_key /ssl/__KEYFILE__;
+        ssl_certificate     __CERTFILE__;
+        ssl_certificate_key __KEYFILE__;
 
         location / {
             proxy_pass http://127.0.0.1:80;
@@ -98,7 +104,7 @@ http {
 EOF
     sed -i -e "s#__CERTFILE__#${certfile}#g" -e "s#__KEYFILE__#${keyfile}#g" /etc/nginx/ha-https.conf
     if nginx -c /etc/nginx/ha-https.conf -t >/dev/null 2>&1 && nginx -c /etc/nginx/ha-https.conf; then
-        log "HTTPS listener on 8443 (certificate /ssl/${certfile})"
+        log "HTTPS listener on 8443 (certificate ${certfile})"
     else
         log "WARNING: nginx failed to start; HTTPS disabled"
     fi

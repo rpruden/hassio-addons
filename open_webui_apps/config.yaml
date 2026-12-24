@@ -1,5 +1,5 @@
 name: Open WebUI Apps
-version: "0.1.1"
+version: "0.1.2"
 slug: open_webui_apps
 description: Apps server (OA) for Open WebUI Extras — runs the apps that the Open WebUI app connects to
 url: https://github.com/rpruden/hassio-addons/tree/main/open_webui_apps
@@ -7,7 +7,6 @@ arch:
   - aarch64
   - amd64
 init: false
-ssl: true
 ports:
   80/tcp: 8081
   8443/tcp: 8445
@@ -18,14 +17,15 @@ map:
   - type: app_config
     read_only: false
     path: /app
+  - type: ssl
 backup: cold
 options:
   open_webui_api_url: "http://1e69861d-open-webui:8080/api/chat/completions"
   ssh_authorized_keys: []
   enable_open_terminal: true
   ssl: false
-  certfile: fullchain.pem
-  keyfile: privkey.pem
+  certfile: /ssl/fullchain.pem
+  keyfile: /ssl/privkey.pem
 schema:
   open_webui_api_url: url
   ssh_authorized_keys:

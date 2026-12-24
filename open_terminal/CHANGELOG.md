@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.4-2 (2026-12-24)
+
+- Fixed HTTPS: `/ssl` is now actually mounted (`map: - type: ssl`) instead of
+  the legacy `ssl: true` key. `certfile` / `keyfile` defaults are now
+  `/ssl/fullchain.pem` and `/ssl/privkey.pem` (bare file names still work).
+
 ## 0.19.4-1 (2026-12-24)
 
 - Optional HTTPS listener: `ssl`, `certfile`, `keyfile` options, port 8443,

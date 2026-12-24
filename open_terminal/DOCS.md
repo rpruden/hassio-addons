@@ -12,8 +12,8 @@ also extended with an OpenSSH client so the terminal can be used as a jump box).
   first start (look for "API key").
 - **ssl**: also serve HTTPS on port 8443 from the certificates in `/ssl`
   (default off).
-- **certfile**: certificate file name in `/ssl` (default `fullchain.pem`).
-- **keyfile**: private key file name in `/ssl` (default `privkey.pem`).
+- **certfile**: certificate file in `/ssl` (default `/ssl/fullchain.pem`; a bare file name is treated as inside `/ssl`).
+- **keyfile**: private key file in `/ssl` (default `/ssl/privkey.pem`).
 
 ## HTTPS (optional)
 

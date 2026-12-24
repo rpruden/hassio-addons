@@ -38,20 +38,24 @@ def bump(app: dict) -> bool:
 
     config_path = ROOT / app["dir"] / "config.yaml"
     config = config_path.read_text()
-    config_new = re.sub(r'(?m)^version:\s*"?[^"\n]+"?\s*$', f'version: "{version}"', config, count=1)
-    if config_new != config:
+    match = re.search(r'(?m)^version:\s*"?([^"\n]+?)"?\s*$', config)
+    # App versions carry a local revision suffix (0.14.3-2); compare the
+    # upstream base only so the daily run does not strip the suffix.
+    current_base = re.sub(r'-\d+$', '', match.group(1)) if match else None
+    if current_base != version:
+        config_new = re.sub(r'(?m)^version:\s*"?[^"\n]+"?\s*$', f'version: "{version}"', config, count=1)
         config_path.write_text(config_new)
         changed = True
 
     dockerfile_path = ROOT / app["dir"] / "Dockerfile"
     dockerfile = dockerfile_path.read_text()
-    dockerfile_new = re.sub(
-        r'(?m)^ARG UPSTREAM_VERSION=\S+\s*$', f'ARG UPSTREAM_VERSION={version}', dockerfile, count=1
-    )
-    if dockerfile_new == dockerfile:
+    if not re.search(r'(?m)^ARG UPSTREAM_VERSION=', dockerfile):
         print(f"{app['dir']}: ARG UPSTREAM_VERSION line not found", file=sys.stderr)
         print("::error::UPSTREAM_VERSION ARG missing in " + str(dockerfile_path))
         return changed
+    dockerfile_new = re.sub(
+        r'(?m)^ARG UPSTREAM_VERSION=\S+\s*$', f'ARG UPSTREAM_VERSION={version}', dockerfile, count=1
+    )
     if dockerfile_new != dockerfile:
         dockerfile_path.write_text(dockerfile_new)
         changed = True

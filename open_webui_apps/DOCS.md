@@ -28,8 +28,8 @@ supervisor then starts:
   (default true). Set false if you use the separate Open Terminal app.
 - **ssl** — also serve HTTPS on port 8443 from the certificates in `/ssl`
   (default off).
-- **certfile** — certificate file name in `/ssl` (default `fullchain.pem`).
-- **keyfile** — private key file name in `/ssl` (default `privkey.pem`).
+- **certfile** — certificate file in `/ssl` (default `/ssl/fullchain.pem`; a bare file name is treated as inside `/ssl`).
+- **keyfile** — private key file in `/ssl` (default `/ssl/privkey.pem`).
 
 ## HTTPS (optional)
 

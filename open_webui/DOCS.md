@@ -20,12 +20,18 @@ certificates in Home Assistant's `/ssl` folder) can be enabled too.
 - **env_vars**: extra environment variables, e.g.
   `APP_ALLOWED_PRIVATE_ORIGINS = http://1e69861d-open-webui-apps` so the
   Open WebUI Apps app can be embedded.
-- **extras_patches**: list of the Open WebUI Extras patches to apply (empty =
-  stock Open WebUI). See below.
+- **extras_patches**: list of the Open WebUI Extras patch IDs to apply (empty
+  = stock Open WebUI). Two are bundled with the app (`webui-name`,
+  `same-origin`); any other ID is fetched from `patches_url`. See below.
+- **patches_url**: base URL of a folder of extra patch scripts
+  (`<patches_url>/<id>.py`). The default points at this repository's
+  `open_webui/extra_patches` folder, which serves `threads-disabled`,
+  `tool-gate` and `thread-guard`. Change it to use your own patches.
 - **ssl**: also serve HTTPS on port 8443 from the certificates in `/ssl`
   (default off).
-- **certfile**: certificate file name in `/ssl` (default `fullchain.pem`).
-- **keyfile**: private key file name in `/ssl` (default `privkey.pem`).
+- **certfile**: certificate file in `/ssl` (default `/ssl/fullchain.pem`, the
+  same default as the Omada app). A bare file name is treated as inside `/ssl`.
+- **keyfile**: private key file in `/ssl` (default `/ssl/privkey.pem`).
 
 The first account you create becomes the administrator.
 
@@ -34,8 +40,9 @@ The first account you create becomes the administrator.
 With `ssl: true` the app runs nginx in front of Open WebUI, listening on port
 8443 (HTTPS) and proxying to Open WebUI on 8080. The certificate and key are
 read from Home Assistant's `/ssl` folder (the app mounts it read-only), using
-the file names in `certfile` / `keyfile` — point them at the wildcard
-certificate already in `/ssl`. The HTTP port keeps working as before.
+the paths in `certfile` / `keyfile` — by default the wildcard certificate
+already in `/ssl`, named the same way the Omada app expects it. The HTTP port
+keeps working as before.
 
 If the files are missing or nginx fails to start, the app logs a warning and
 continues without HTTPS.
@@ -45,21 +52,25 @@ The host ports can be changed per app under the app's Network settings (e.g.
 
 ## Custom patches (opt-in)
 
-There are five optional patches, each independent. Pick the ones you want by
-adding their IDs to the `extras_patches` option, save, and restart the app.
-The patches are applied to the app's own container on every start
-(idempotent — already-applied patches are skipped). They are never applied at
-image build time, so users who don't opt in get a vanilla Open WebUI.
+Two native patches are bundled with the app:
 
 | ID | What it changes |
 | --- | --- |
 | `webui-name` | Keeps `WEBUI_NAME` exactly as configured — stops Open WebUI appending " (Open WebUI)" to the name. |
 | `same-origin` | Login and session checks accept any host the browser used (LAN IP:port, alternate hostname) as same-origin, not only the configured `webui.url`. Needed when WebUI URL is set and Open WebUI is opened from another address (or through a TLS-terminating proxy). |
+
+All other patches live outside the image as single-file scripts
+(`<id>.py`), served from the `patches_url` option. The default URL is this
+repository's `open_webui/extra_patches` folder, which currently has:
+
+| ID | What it changes |
+| --- | --- |
 | `threads-disabled` | Channels whose metadata has `threads_disabled: true` force new messages to the top level — no thread replies or quote-replies, also for model replies. |
 | `tool-gate` | After 32 tool-call rounds in one reply, tool use pauses and the model summarises progress and asks whether to continue (state in `/app/backend/data/tool_gate.json`, once per chat). |
 | `thread-guard` | Browser-side guard for the `threads-disabled` channels: hides Reply in Thread / Reply / "N Replies" buttons, blocks swipe-to-reply and strips `?thread=` from the URL. |
 
-Example configuration with all five switched on:
+Pick the patches you want by adding their IDs to `extras_patches`, save, and
+restart the app:
 
 ```yaml
 extras_patches:
@@ -69,6 +80,15 @@ extras_patches:
   - tool-gate
   - thread-guard
 ```
+
+At every app start each selected ID is applied to the app's own container
+(idempotent — already-applied patches are skipped; nothing is patched at
+image build time, so users who don't opt in get a vanilla Open WebUI):
+
+- Native IDs (`webui-name`, `same-origin`) run from the bundled patcher.
+- Any other ID is downloaded from `<patches_url>/<id>.py`, cached in the app
+  data folder (`.patches/`, reused if the download fails) and run with
+  `python3` inside the container. Exit 0 means applied or already applied.
 
 Notes:
 
@@ -82,7 +102,10 @@ Notes:
 - A patch already applied stays until the app image is recreated (reinstall
   or the next app update). Removing an ID from the option and restarting does
   not undo it by itself.
-- The patch sources are in this repository under `open_webui/patches/`.
+- To use your own patches, point `patches_url` at any HTTP(S) folder that
+  serves `<id>.py` files following the short contract in
+  `open_webui/extra_patches/README.md`. Fetched scripts run with the app's
+  privileges — only use a URL you trust.
 
 ## Ports
 
